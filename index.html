@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#080C10">
+<title>BatchTrack</title>
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root {
+  --bg-deep: #080C10;
+  --bg-card: #0D1117;
+  --bg-surface: #161B22;
+  --bg-elevated: #1C2230;
+  --border: #21262D;
+  --border-bright: #30363D;
+  --accent-green: #3FB950;
+  --accent-green-dim: #1a3d20;
+  --accent-teal: #58A6FF;
+  --accent-amber: #D29922;
+  --accent-red: #F85149;
+  --accent-purple: #BC8CFF;
+  --text-primary: #E6EDF3;
+  --text-secondary: #8B949E;
+  --text-muted: #484F58;
+  --font-display: 'Syne', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { height:100%; overflow:hidden; background:var(--bg-deep); }
+body { font-family:var(--font-mono); color:var(--text-primary); }
+
+/* ── APP SHELL ── */
+#app { height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
+.screen { display:none; flex-direction:column; flex:1; overflow:hidden; }
+.screen.active { display:flex; animation: fadeUp .3s ease; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+.scroll-area { flex:1; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; }
+.scroll-area::-webkit-scrollbar { display:none; }
+
+/* ── STATUS BAR ── */
+.status-bar {
+  height:44px; background:var(--bg-deep);
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 20px; flex-shrink:0;
+  border-bottom:1px solid var(--border);
+}
+.status-time { font-size:14px; font-weight:500; }
+.status-right { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-secondary); }
+#drive-status { display:flex; align-items:center; gap:4px; font-size:10px; }
+#drive-status.connected { color:var(--accent-green); }
+#drive-status.disconnected { color:var(--text-muted); }
+
+/* ── NAV BAR ── */
+.nav-bar {
+  padding:12px 16px; display:flex; align-items:center; gap:12px;
+  border-bottom:1px solid var(--border);
+  background:rgba(8,12,16,0.96); backdrop-filter:blur(20px);
+  flex-shrink:0; position:sticky; top:0; z-index:50;
+}
+.nav-back {
+  width:36px; height:36px; border-radius:50%;
+  background:var(--bg-surface); border:1px solid var(--border-bright);
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; color:var(--text-primary); transition:all .2s; flex-shrink:0;
+}
+.nav-back:active { background:var(--bg-elevated); }
+.nav-title { font-family:var(--font-display); font-size:18px; font-weight:700; }
+.nav-sub { font-size:10px; color:var(--text-muted); letter-spacing:.5px; margin-top:1px; }
+.nav-action {
+  margin-left:auto; background:var(--accent-green-dim); color:var(--accent-green);
+  border:1px solid var(--accent-green); border-radius:var(--radius-sm);
+  padding:7px 14px; font-family:var(--font-mono); font-size:12px; font-weight:500;
+  cursor:pointer; transition:all .2s; white-space:nowrap;
+}
+.nav-action:active { background:var(--accent-green); color:var(--bg-deep); }
+
+/* ── HOME ── */
+#screen-home { background:var(--bg-deep); justify-content:center; align-items:center; padding:32px 24px; }
+.home-glow {
+  position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse 350px 300px at 50% 25%, rgba(63,185,80,.07) 0%, transparent 70%);
+}
+.home-logo { text-align:center; margin-bottom:40px; }
+.home-logo-icon {
+  width:72px; height:72px; border-radius:22px; margin:0 auto 14px;
+  background:linear-gradient(135deg,var(--bg-surface),var(--bg-elevated));
+  border:1px solid var(--border-bright);
+  display:flex; align-items:center; justify-content:center;
+  animation: glowPulse 3s ease-in-out infinite;
+}
+@keyframes glowPulse {
+  0%,100%{box-shadow:0 0 20px rgba(63,185,80,.2)}
+  50%{box-shadow:0 0 40px rgba(63,185,80,.5)}
+}
+.home-logo-icon svg { width:36px; height:36px; color:var(--accent-green); }
+.home-logo-name { font-family:var(--font-display); font-size:34px; font-weight:800; letter-spacing:-1px; }
+.home-logo-name span { color:var(--accent-green); }
+.home-tagline { font-size:10px; color:var(--text-muted); letter-spacing:3px; text-transform:uppercase; margin-top:4px; }
+.home-question { font-family:var(--font-display); font-size:20px; font-weight:600; color:var(--text-secondary); text-align:center; margin-bottom:28px; }
+.home-question strong { color:var(--text-primary); display:block; font-size:24px; }
+.home-btns { width:100%; display:flex; flex-direction:column; gap:12px; }
+.home-btn {
+  width:100%; background:var(--bg-surface); border:1px solid var(--border-bright);
+  border-radius:var(--radius); padding:18px 16px;
+  display:flex; align-items:center; gap:14px;
+  cursor:pointer; transition:all .25s; text-align:left; position:relative; overflow:hidden;
+}
+.home-btn::before { content:''; position:absolute; left:0; top:0; bottom:0; width:3px; border-radius:0 2px 2px 0; }
+.home-btn.green::before { background:var(--accent-green); }
+.home-btn.blue::before { background:var(--accent-teal); }
+.home-btn.amber::before { background:var(--accent-amber); }
+.home-btn:active { transform:scale(.98); }
+.home-btn-icon { width:46px; height:46px; border-radius:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.home-btn.green .home-btn-icon { background:rgba(63,185,80,.12); color:var(--accent-green); }
+.home-btn.blue .home-btn-icon { background:rgba(88,166,255,.12); color:var(--accent-teal); }
+.home-btn.amber .home-btn-icon { background:rgba(210,153,34,.12); color:var(--accent-amber); }
+.home-btn-icon svg { width:22px; height:22px; }
+.home-btn-label { font-family:var(--font-display); font-size:16px; font-weight:700; }
+.home-btn-desc { font-size:10px; color:var(--text-muted); margin-top:2px; }
+.home-btn-arrow { margin-left:auto; color:var(--text-muted); }
+.home-footer { margin-top:24px; font-size:10px; color:var(--text-muted); text-align:center; }
+.home-footer span { color:var(--accent-green); }
+
+/* ── CARDS & FORMS ── */
+.screen-content { padding:16px; display:flex; flex-direction:column; gap:14px; }
+.section-label { font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; }
+.card { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px; }
+.card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+.card-title { font-family:var(--font-display); font-size:14px; font-weight:700; }
+.badge { font-size:10px; padding:3px 8px; border-radius:20px; font-weight:500; letter-spacing:.5px; border:1px solid; }
+.badge-green { background:rgba(63,185,80,.12); color:var(--accent-green); border-color:rgba(63,185,80,.3); }
+.badge-amber { background:rgba(210,153,34,.12); color:var(--accent-amber); border-color:rgba(210,153,34,.3); }
+.badge-blue { background:rgba(88,166,255,.12); color:var(--accent-teal); border-color:rgba(88,166,255,.3); }
+.badge-red { background:rgba(248,81,73,.12); color:var(--accent-red); border-color:rgba(248,81,73,.3); }
+
+.form-group { margin-bottom:12px; }
+.form-label { font-size:11px; color:var(--text-secondary); margin-bottom:5px; letter-spacing:.5px; display:block; }
+.form-input {
+  width:100%; background:var(--bg-elevated); border:1px solid var(--border-bright);
+  border-radius:var(--radius-sm); padding:10px 12px;
+  font-family:var(--font-mono); font-size:13px; color:var(--text-primary);
+  outline:none; transition:border-color .2s; -webkit-appearance:none;
+}
+.form-input:focus { border-color:var(--accent-green); }
+.form-input::placeholder { color:var(--text-muted); }
+select.form-input { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23484F58' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; padding-right:32px; }
+select.form-input option { background:var(--bg-elevated); }
+textarea.form-input { resize:vertical; min-height:80px; }
+.form-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+/* ── BATCH DISPLAY ── */
+.batch-box {
+  background:var(--bg-elevated); border:1px solid var(--border-bright);
+  border-radius:var(--radius-sm); padding:16px; text-align:center;
+  position:relative; overflow:hidden; margin-bottom:14px;
+}
+.batch-box::before { content:''; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 0%, rgba(63,185,80,.08) 0%, transparent 70%); }
+.batch-box-label { font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; }
+.batch-box-number { font-size:26px; font-weight:700; color:var(--accent-green); letter-spacing:4px; }
+.batch-parts { display:flex; justify-content:center; gap:4px; margin-top:6px; flex-wrap:wrap; }
+.batch-part { font-size:9px; padding:2px 6px; border-radius:4px; background:rgba(255,255,255,.04); color:var(--text-muted); border:1px solid var(--border); }
+
+/* ── BUTTONS ── */
+.btn { width:100%; padding:14px; border-radius:var(--radius); font-family:var(--font-display); font-size:15px; font-weight:700; cursor:pointer; transition:all .2s; border:none; letter-spacing:.3px; display:flex; align-items:center; justify-content:center; gap:8px; }
+.btn svg { width:18px; height:18px; flex-shrink:0; }
+.btn-primary { background:var(--accent-green); color:var(--bg-deep); }
+.btn-primary:active { background:#52d160; }
+.btn-secondary { background:var(--bg-surface); color:var(--text-primary); border:1px solid var(--border-bright); }
+.btn-secondary:active { background:var(--bg-elevated); }
+.btn-camera { background:var(--bg-elevated); color:var(--text-secondary); border:1px dashed var(--border-bright); font-family:var(--font-mono); font-size:12px; font-weight:400; }
+.btn-drive { background:rgba(88,166,255,.08); color:var(--accent-teal); border:1px solid rgba(88,166,255,.3); font-family:var(--font-mono); font-size:12px; }
+.btn-sm { padding:8px 14px; font-size:12px; border-radius:var(--radius-sm); width:auto; }
+
+/* ── INGREDIENT LIST ── */
+.ingredient-item {
+  background:var(--bg-elevated); border:1px solid var(--border);
+  border-radius:var(--radius-sm); padding:10px 12px;
+  display:flex; align-items:center; gap:10px; margin-bottom:6px;
+}
+.ing-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.ing-dot.green { background:var(--accent-green); }
+.ing-dot.amber { background:var(--accent-amber); }
+.ing-dot.blue { background:var(--accent-teal); }
+.ing-info { flex:1; min-width:0; }
+.ing-name { font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ing-lot { font-size:10px; color:var(--accent-green); margin-top:2px; font-family:var(--font-mono); }
+.ing-qty { font-size:11px; color:var(--text-muted); flex-shrink:0; }
+.ing-remove { width:24px; height:24px; border-radius:50%; background:rgba(248,81,73,.1); color:var(--accent-red); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.ing-remove svg { width:12px; height:12px; }
+
+/* ── INVENTORY LIST ITEMS ── */
+.list-item {
+  background:var(--bg-surface); border:1px solid var(--border);
+  border-radius:var(--radius); padding:14px;
+  display:flex; align-items:center; gap:12px;
+  cursor:pointer; transition:border-color .2s; margin-bottom:10px;
+}
+.list-item:active { background:var(--bg-elevated); }
+.list-item-icon { width:42px; height:42px; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.list-item-icon svg { width:20px; height:20px; }
+.list-item-info { flex:1; min-width:0; }
+.list-item-name { font-family:var(--font-display); font-size:14px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.list-item-sub { font-size:10px; color:var(--accent-green); font-family:var(--font-mono); margin-top:2px; letter-spacing:.5px; }
+.list-item-meta { display:flex; gap:8px; margin-top:5px; flex-wrap:wrap; }
+.meta-chip { font-size:10px; color:var(--text-muted); display:flex; align-items:center; gap:3px; }
+.meta-chip svg { width:10px; height:10px; }
+.list-arrow { color:var(--text-muted); flex-shrink:0; }
+
+/* ── INVENTORY TABS ── */
+.inv-tabs { display:flex; gap:6px; padding:10px 14px; border-bottom:1px solid var(--border); flex-shrink:0; }
+.inv-tab { flex:1; padding:8px 4px; border-radius:var(--radius-sm); font-size:10px; font-weight:600; letter-spacing:.5px; text-align:center; cursor:pointer; border:1px solid transparent; color:var(--text-muted); background:transparent; transition:all .2s; font-family:var(--font-mono); text-transform:uppercase; }
+.inv-tab.active { background:var(--bg-surface); color:var(--accent-green); border-color:var(--border-bright); }
+.tab-panel { display:none; }
+.tab-panel.active { display:block; }
+
+/* ── SEARCH ── */
+.search-wrap { padding:12px 14px 4px; }
+.search-bar { background:var(--bg-surface); border:1px solid var(--border-bright); border-radius:var(--radius-sm); padding:10px 12px; display:flex; align-items:center; gap:8px; color:var(--text-muted); font-size:13px; font-family:var(--font-mono); }
+.search-bar svg { width:14px; height:14px; flex-shrink:0; }
+.search-bar input { flex:1; background:none; border:none; outline:none; font-family:var(--font-mono); font-size:13px; color:var(--text-primary); }
+.search-bar input::placeholder { color:var(--text-muted); }
+
+/* ── MATERIA PRIMA ── */
+.stock-item { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px; margin-bottom:10px; }
+.stock-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
+.stock-name { font-family:var(--font-display); font-size:14px; font-weight:700; }
+.exp-badge { font-size:9px; padding:3px 8px; border-radius:20px; }
+.exp-ok { background:rgba(63,185,80,.12); color:var(--accent-green); }
+.exp-warn { background:rgba(210,153,34,.12); color:var(--accent-amber); }
+.exp-danger { background:rgba(248,81,73,.12); color:var(--accent-red); }
+.stock-stats { display:flex; gap:16px; margin-bottom:8px; }
+.stock-stat-label { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; }
+.stock-stat-val { font-size:12px; font-family:var(--font-mono); font-weight:500; margin-top:2px; }
+.stock-bar { height:3px; background:var(--border); border-radius:3px; overflow:hidden; }
+.stock-bar-fill { height:100%; border-radius:3px; transition:width .5s ease; }
+
+/* ── CAMERA ── */
+#screen-camera { background:#000; }
+.cam-viewfinder { flex:1; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; background:#050505; }
+.cam-grid { position:absolute; inset:0; background-image:linear-gradient(rgba(63,185,80,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(63,185,80,.04) 1px, transparent 1px); background-size:40px 40px; }
+#camera-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.cam-frame { width:280px; height:160px; border-radius:12px; position:relative; border:2px solid rgba(63,185,80,.4); z-index:2; }
+.cam-corner { position:absolute; width:22px; height:22px; border-color:var(--accent-green); border-style:solid; border-width:0; }
+.cam-corner.tl { top:-2px; left:-2px; border-top-width:3px; border-left-width:3px; border-radius:4px 0 0 0; }
+.cam-corner.tr { top:-2px; right:-2px; border-top-width:3px; border-right-width:3px; border-radius:0 4px 0 0; }
+.cam-corner.bl { bottom:-2px; left:-2px; border-bottom-width:3px; border-left-width:3px; border-radius:0 0 0 4px; }
+.cam-corner.br { bottom:-2px; right:-2px; border-bottom-width:3px; border-right-width:3px; border-radius:0 0 4px 0; }
+.cam-scan-line { position:absolute; left:4px; right:4px; height:2px; background:linear-gradient(90deg, transparent, var(--accent-green), transparent); border-radius:1px; animation:scanAnim 2s linear infinite; box-shadow:0 0 8px var(--accent-green); }
+@keyframes scanAnim { 0%{top:4px} 100%{top:calc(100% - 4px)} }
+.cam-hint { position:absolute; bottom:-36px; left:50%; transform:translateX(-50%); font-size:11px; color:rgba(255,255,255,.45); white-space:nowrap; letter-spacing:1px; z-index:2; }
+.cam-controls { padding:20px 24px calc(20px + var(--safe-bottom)); display:flex; align-items:center; justify-content:space-between; background:rgba(0,0,0,.9); flex-shrink:0; }
+.cam-btn { width:48px; height:48px; border-radius:50%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12); display:flex; align-items:center; justify-content:center; color:white; cursor:pointer; }
+.cam-btn svg { width:20px; height:20px; }
+.cam-shutter { width:72px; height:72px; border-radius:50%; background:var(--accent-green); border:4px solid rgba(63,185,80,.3); display:flex; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 0 24px rgba(63,185,80,.4); }
+.cam-shutter svg { width:28px; height:28px; color:var(--bg-deep); }
+.cam-mode-bar { display:flex; justify-content:center; gap:20px; padding:12px; background:rgba(0,0,0,.85); flex-shrink:0; }
+.cam-mode { font-size:11px; color:rgba(255,255,255,.4); cursor:pointer; padding:6px 12px; border-radius:20px; transition:all .2s; border:1px solid transparent; }
+.cam-mode.active { color:var(--accent-green); border-color:rgba(63,185,80,.4); background:rgba(63,185,80,.08); }
+
+/* ── QR SCREEN ── */
+.qr-success { text-align:center; padding:20px 0 14px; }
+.qr-check { width:60px; height:60px; background:rgba(63,185,80,.1); border:2px solid var(--accent-green); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 12px; animation:glowPulse 2s ease-in-out infinite; }
+.qr-check svg { width:28px; height:28px; color:var(--accent-green); }
+#qr-canvas-wrap { background:white; border-radius:var(--radius); padding:16px; margin:8px 0; display:flex; justify-content:center; }
+.qr-info-table { width:100%; }
+.qr-row { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border); }
+.qr-row:last-child { border:none; }
+.qr-key { font-size:11px; color:var(--text-muted); }
+.qr-val { font-size:12px; font-family:var(--font-mono); font-weight:500; text-align:right; max-width:60%; word-break:break-all; }
+.qr-val.green { color:var(--accent-green); }
+.qr-actions { display:flex; gap:8px; margin-top:10px; }
+.qr-btn { flex:1; padding:11px 8px; border-radius:var(--radius-sm); font-family:var(--font-mono); font-size:11px; font-weight:500; cursor:pointer; border:1px solid var(--border-bright); background:var(--bg-surface); color:var(--text-secondary); display:flex; align-items:center; justify-content:center; gap:5px; }
+.qr-btn svg { width:14px; height:14px; }
+.qr-btn.main { background:var(--accent-green-dim); color:var(--accent-green); border-color:var(--accent-green); }
+
+/* ── RECIPE SCREEN ── */
+.recipe-item { background:var(--bg-surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px; display:flex; align-items:center; gap:12px; cursor:pointer; margin-bottom:10px; transition:border-color .2s; }
+.recipe-item:active { border-color:var(--accent-purple); }
+.recipe-emoji { width:48px; height:48px; background:rgba(188,140,255,.1); border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; }
+.recipe-info { flex:1; min-width:0; }
+.recipe-name { font-family:var(--font-display); font-size:14px; font-weight:700; }
+.recipe-meta { font-size:10px; color:var(--text-muted); margin-top:3px; }
+
+/* ── MODAL ── */
+.modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:200; align-items:flex-end; }
+.modal-overlay.open { display:flex; }
+.modal { background:var(--bg-surface); border-radius:var(--radius) var(--radius) 0 0; width:100%; padding:20px 20px calc(20px + var(--safe-bottom)); max-height:85vh; overflow-y:auto; animation:slideUp .3s ease; }
+@keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
+.modal-handle { width:40px; height:4px; background:var(--border-bright); border-radius:2px; margin:0 auto 16px; }
+.modal-title { font-family:var(--font-display); font-size:18px; font-weight:700; margin-bottom:16px; }
+.modal-actions { display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+
+/* ── TOAST ── */
+#toast { position:fixed; bottom:calc(100px + var(--safe-bottom)); left:50%; transform:translateX(-50%) translateY(16px); background:var(--bg-elevated); border:1px solid var(--accent-green); border-radius:var(--radius-sm); padding:10px 20px; font-size:12px; color:var(--accent-green); opacity:0; transition:all .3s; z-index:999; white-space:nowrap; pointer-events:none; max-width:90vw; text-align:center; }
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+/* ── LOADING ── */
+#loading-overlay { position:fixed; inset:0; background:var(--bg-deep); z-index:1000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; }
+#loading-overlay.hidden { display:none; }
+.loading-logo { font-family:var(--font-display); font-size:28px; font-weight:800; }
+.loading-logo span { color:var(--accent-green); }
+.loading-spinner { width:32px; height:32px; border:2px solid var(--border); border-top-color:var(--accent-green); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes spin { to{transform:rotate(360deg)} }
+
+/* ── DRIVE AUTH ── */
+#screen-auth { align-items:center; justify-content:center; padding:32px 24px; text-align:center; }
+.auth-icon { width:80px; height:80px; background:rgba(88,166,255,.1); border:1px solid rgba(88,166,255,.3); border-radius:24px; display:flex; align-items:center; justify-content:center; margin:0 auto 20px; }
+.auth-icon svg { width:40px; height:40px; color:var(--accent-teal); }
+.auth-title { font-family:var(--font-display); font-size:22px; font-weight:800; margin-bottom:8px; }
+.auth-desc { font-size:13px; color:var(--text-secondary); line-height:1.6; margin-bottom:28px; }
+.btn-google { width:100%; padding:14px; border-radius:var(--radius); font-family:var(--font-display); font-size:15px; font-weight:700; cursor:pointer; background:white; color:#1a1a1a; border:none; display:flex; align-items:center; justify-content:center; gap:10px; }
+.btn-skip { width:100%; padding:12px; border-radius:var(--radius); font-family:var(--font-mono); font-size:12px; cursor:pointer; background:transparent; color:var(--text-muted); border:1px solid var(--border); margin-top:10px; }
+
+/* ── DETAIL ── */
+.detail-section { margin-bottom:16px; }
+.detail-section-title { font-size:10px; letter-spacing:2px; text-transform:uppercase; color:var(--text-muted); margin-bottom:8px; }
+.detail-row { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); }
+.detail-row:last-child { border:none; }
+.detail-key { font-size:12px; color:var(--text-muted); }
+.detail-val { font-size:12px; font-weight:500; font-family:var(--font-mono); color:var(--text-primary); text-align:right; max-width:65%; word-break:break-word; }
+
+/* ── EMPTY STATE ── */
+.empty-state { padding:48px 24px; text-align:center; }
+.empty-state svg { width:48px; height:48px; color:var(--text-muted); margin-bottom:12px; }
+.empty-state p { font-size:13px; color:var(--text-muted); }
+
+/* SPACER */
+.pb { padding-bottom:20px; }
+.gap { height:12px; }
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading-overlay">
+  <div class="loading-logo">Batch<span>Track</span></div>
+  <div class="loading-spinner"></div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- ======= MODALS ======= -->
+<!-- Ingredient Add Modal -->
+<div class="modal-overlay" id="modal-ingredient">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Agregar ingrediente</div>
+    <div class="form-group">
+      <label class="form-label">Nombre del ingrediente</label>
+      <input class="form-input" id="ing-name-input" type="text" placeholder="ej: Fresas frescas">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Cantidad</label>
+        <input class="form-input" id="ing-qty-input" type="number" placeholder="0">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Unidad</label>
+        <select class="form-input" id="ing-unit-input">
+          <option>kg</option><option>g</option><option>L</option><option>ml</option><option>unid.</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Lote del proveedor</label>
+      <input class="form-input" id="ing-lot-input" type="text" placeholder="ej: 2026089FF">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Proveedor</label>
+      <input class="form-input" id="ing-supplier-input" type="text" placeholder="ej: AgriSur S.A.">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Fecha de vencimiento</label>
+      <input class="form-input" id="ing-exp-input" type="date">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="addIngredient()">Agregar ingrediente</button>
+      <button class="btn btn-secondary" onclick="closeModal('modal-ingredient')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Factura Add Modal -->
+<div class="modal-overlay" id="modal-factura">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Nueva factura</div>
+    <div class="form-group">
+      <label class="form-label">Número de factura</label>
+      <input class="form-input" id="fac-num-input" type="text" placeholder="ej: FAC-2026-00891">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Empresa proveedora</label>
+      <input class="form-input" id="fac-empresa-input" type="text" placeholder="ej: AgriSur S.A.">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Fecha</label>
+        <input class="form-input" id="fac-fecha-input" type="date">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Monto</label>
+        <input class="form-input" id="fac-monto-input" type="text" placeholder="0.00">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Lote de materia prima (extraído)</label>
+      <input class="form-input" id="fac-lot-input" type="text" placeholder="ej: 2026089FF">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Vencimiento materia prima</label>
+      <input class="form-input" id="fac-venc-input" type="date">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="addFactura()">Guardar factura</button>
+      <button class="btn btn-secondary" onclick="closeModal('modal-factura')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Recipe Select Modal -->
+<div class="modal-overlay" id="modal-recipe-select">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Elegir receta</div>
+    <div id="recipe-select-list"></div>
+    <button class="btn btn-secondary" style="margin-top:8px" onclick="closeModal('modal-recipe-select')">Cancelar</button>
+  </div>
+</div>
+
+<!-- Camera Mode Modal -->
+<div class="modal-overlay" id="modal-scan-result">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">✓ Datos extraídos</div>
+    <div id="scan-result-content"></div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="scan-apply-btn">Aplicar</button>
+      <button class="btn btn-secondary" onclick="closeModal('modal-scan-result')">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======= APP ======= -->
+<div id="app">
+
+  <!-- STATUS BAR -->
+  <div class="status-bar">
+    <span class="status-time" id="status-time">09:41</span>
+    <div class="status-right">
+      <div id="drive-status" class="disconnected">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z"/></svg>
+        <span id="drive-label">Sin Drive</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN: AUTH ===== -->
+  <div class="screen" id="screen-auth">
+    <div class="auth-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z"/></svg>
+    </div>
+    <div class="auth-title">Conectar Google Drive</div>
+    <div class="auth-desc">BatchTrack guardará todos tus lotes, recetas y facturas directamente en tu Google Drive, organizados en carpetas automáticas.</div>
+    <button class="btn-google" onclick="signInWithGoogle()">
+      <svg width="20" height="20" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+      Conectar con Google
+    </button>
+    <button class="btn-skip" onclick="skipAuth()">Usar sin Google Drive (modo local)</button>
+  </div>
+
+  <!-- ===== SCREEN: HOME ===== -->
+  <div class="screen" id="screen-home">
+    <div class="home-glow"></div>
+    <div class="home-logo">
+      <div class="home-logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>
+      </div>
+      <div class="home-logo-name">Batch<span>Track</span></div>
+      <div class="home-tagline">Trazabilidad alimentaria</div>
+    </div>
+    <div class="home-question">¿Qué <strong>haremos hoy?</strong></div>
+    <div class="home-btns">
+      <button class="home-btn green" onclick="navigate('screen-production')">
+        <div class="home-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1.232 1.232.65 3.318-1.067 3.611A48.309 48.309 0 0112 21c-2.773 0-5.491-.235-8.135-.687-1.718-.293-2.3-2.379-1.067-3.61L5 14.5"/></svg></div>
+        <div>
+          <div class="home-btn-label">Producción</div>
+          <div class="home-btn-desc">Nuevo lote · Vincular ingredientes · QR</div>
+        </div>
+        <div class="home-btn-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg></div>
+      </button>
+      <button class="home-btn blue" onclick="navigate('screen-recipes')">
+        <div class="home-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/></svg></div>
+        <div>
+          <div class="home-btn-label">Recetario</div>
+          <div class="home-btn-desc">Ver recetas · Nueva receta · Escanear</div>
+        </div>
+        <div class="home-btn-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg></div>
+      </button>
+      <button class="home-btn amber" onclick="navigate('screen-inventory')">
+        <div class="home-btn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5M9 11.25v1.5M12 9v3.75m3-6v6"/></svg></div>
+        <div>
+          <div class="home-btn-label">Inventario</div>
+          <div class="home-btn-desc">Lotes · Materia prima · Facturas</div>
+        </div>
+        <div class="home-btn-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg></div>
+      </button>
+    </div>
+    <div class="home-footer">Hoy <span id="home-date"></span> · Día <span id="home-day"></span> del año</div>
+  </div>
+
+  <!-- ===== SCREEN: PRODUCTION ===== -->
+  <div class="screen" id="screen-production">
+    <div class="nav-bar">
+      <button class="nav-back" onclick="navigate('screen-home')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 19.5L8.25 12l7.5-7.5"/></svg></button>
+      <div><div class="nav-title">Producción</div><div class="nav-sub">NUEVO LOTE</div></div>
+    </div>
+    <div class="scroll-area">
+      <div class="screen-content">
+        <!-- Batch display -->
+        <div>
+          <div class="section-label">Número de lote generado automáticamente</div>
+          <div class="batch-box">
+            <div class="batch-box-label">ID DE LOTE</div>
+            <div class="batch-box-number" id="prod-batch-number">—</div>
+            <div class="batch-parts" id="prod-batch-parts"></div>
+          </div>
+        </div>
+
+        <!-- Receta -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Receta base</div>
+            <span class="badge badge-amber" id="recipe-badge">Sin seleccionar</span>
+          </div>
+          <div id="selected-recipe-display" style="margin-bottom:10px;color:var(--text-muted);font-size:12px;">Ninguna receta seleccionada</div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-secondary btn-sm" style="flex:1" onclick="openRecipeSelect()">📖 Elegir receta</button>
+            <button class="btn btn-secondary btn-sm" style="flex:1" onclick="navigate('screen-recipes')">+ Nueva</button>
+          </div>
+        </div>
+
+        <!-- Datos -->
+        <div class="card">
+          <div class="card-header"><div class="card-title">Datos de producción</div></div>
+          <div class="form-group">
+            <label class="form-label">Nombre del producto *</label>
+            <input class="form-input" id="prod-name" type="text" placeholder="ej: Mermelada de Fresa" oninput="updateBatchNumber()">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Fecha producción</label>
+              <input class="form-input" id="prod-date" type="date">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Fecha vencimiento</label>
+              <input class="form-input" id="prod-expiry" type="date">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Cantidad</label>
+              <input class="form-input" id="prod-qty" type="number" placeholder="50">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Unidad</label>
+              <select class="form-input" id="prod-unit"><option>kg</option><option>g</option><option>L</option><option>ml</option><option>unid.</option></select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Operador</label>
+            <input class="form-input" id="prod-operator" type="text" placeholder="Nombre del operador">
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Notas de producción</label>
+            <textarea class="form-input" id="prod-notes" placeholder="Observaciones, condiciones, variaciones..."></textarea>
+          </div>
+        </div>
+
+        <!-- Ingredientes -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Ingredientes</div>
+            <span class="badge badge-amber" id="ing-count-badge">0</span>
+          </div>
+          <div id="ingredients-list"></div>
+          <div style="display:flex;gap:8px;margin-top:4px">
+            <button class="btn btn-camera" style="flex:1;font-size:11px" onclick="openCamera('ingredient')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:16px;height:16px"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/></svg>
+              Escanear lote
+            </button>
+            <button class="btn btn-secondary btn-sm" style="flex:1" onclick="openModal('modal-ingredient')">+ Manual</button>
+          </div>
+        </div>
+
+        <button class="btn btn-primary" onclick="generateBatch()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          Generar lote y QR Code
+        </button>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN: QR ===== -->
+  <div class="screen" id="screen-qr">
+    <div class="nav-bar">
+      <button class="nav-back" onclick="navigate('screen-production')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 19.5L8.25 12l7.5-7.5"/></svg></button>
+      <div><div class="nav-title">Lote generado</div></div>
+      <button class="nav-action" onclick="saveBatchToDrive()">💾 Guardar</button>
+    </div>
+    <div class="scroll-area">
+      <div class="screen-content">
+        <div class="qr-success">
+          <div class="qr-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg></div>
+          <div style="font-family:var(--font-display);font-size:22px;font-weight:800">¡Lote creado!</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px" id="qr-drive-status">Listo para guardar en Drive</div>
+        </div>
+
+        <div id="qr-canvas-wrap"><div id="qrcode"></div></div>
+
+        <div class="card">
+          <div class="qr-info-table" id="qr-info-table"></div>
+        </div>
+
+        <div class="qr-actions">
+          <button class="qr-btn" onclick="exportPDF()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m.75 12l3 3m0 0l3-3m-3 3v-6m-1.5-9H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+            PDF
+          </button>
+          <button class="qr-btn" onclick="shareQR()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"/></svg>
+            Compartir
+          </button>
+          <button class="qr-btn main" onclick="saveBatchToDrive()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z"/></svg>
+            Drive
+          </button>
+        </div>
+        <div class="gap"></div>
+        <button class="btn btn-secondary" onclick="navigate('screen-home')">Volver al inicio</button>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN: INVENTORY ===== -->
+  <div class="screen" id="screen-inventory">
+    <div class="nav-bar">
+      <button class="nav-back" onclick="navigate('screen-home')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 19.5L8.25 12l7.5-7.5"/></svg></button>
+      <div><div class="nav-title">Inventario</div></div>
+    </div>
+    <div class="inv-tabs">
+      <button class="inv-tab active" onclick="switchInvTab('lotes', this)">Lotes</button>
+      <button class="inv-tab" onclick="switchInvTab('materia', this)">Mat. Prima</button>
+      <button class="inv-tab" onclick="switchInvTab('facturas', this)">Facturas</button>
+    </div>
+    <div class="search-wrap">
+      <div class="search-bar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+        <input type="text" placeholder="Buscar..." id="inv-search" oninput="filterInventory()">
+      </div>
+    </div>
+    <div class="scroll-area" style="padding:8px 14px">
+      <div class="tab-panel active" id="tab-lotes">
+        <div id="lotes-list"></div>
+        <div class="empty-state" id="lotes-empty" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0l-3-3m3 3l3-3M3.375 7.5h17.25"/></svg>
+          <p>No hay lotes de producción aún.<br>¡Empezá tu primer lote!</p>
+        </div>
+      </div>
+      <div class="tab-panel" id="tab-materia">
+        <div id="materia-list"></div>
+        <div class="empty-state" id="materia-empty" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5"/></svg>
+          <p>No hay materia prima registrada.<br>Agregá ingredientes en una producción.</p>
+        </div>
+        <button class="btn btn-camera" onclick="openCamera('ingredient')" style="margin-top:8px">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169"/></svg>
+          Escanear etiqueta de ingrediente
+        </button>
+      </div>
+      <div class="tab-panel" id="tab-facturas">
+        <div id="facturas-list"></div>
+        <div class="empty-state" id="facturas-empty" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25"/></svg>
+          <p>No hay facturas registradas.</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <button class="btn btn-camera" onclick="openCamera('factura')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169"/></svg>
+            Fotografiar factura
+          </button>
+          <button class="btn btn-secondary" onclick="openModal('modal-factura')">+ Cargar manual</button>
+        </div>
+      </div>
+      <div class="pb"></div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN: RECIPES ===== -->
+  <div class="screen" id="screen-recipes">
+    <div class="nav-bar">
+      <button class="nav-back" onclick="navigate('screen-home')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 19.5L8.25 12l7.5-7.5"/></svg></button>
+      <div><div class="nav-title">Recetario</div><div class="nav-sub" id="recipe-count-label">0 RECETAS</div></div>
+      <button class="nav-action" onclick="openNewRecipeModal()">+ Nueva</button>
+    </div>
+    <div class="search-wrap">
+      <div class="search-bar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+        <input type="text" placeholder="Buscar receta..." id="recipe-search" oninput="filterRecipes()">
+      </div>
+    </div>
+    <div class="scroll-area" style="padding:8px 14px">
+      <div id="recipes-list"></div>
+      <div class="empty-state" id="recipes-empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25"/></svg>
+        <p>No hay recetas guardadas.<br>¡Agregá tu primera receta!</p>
+      </div>
+      <div class="pb"></div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN: NEW RECIPE ===== -->
+  <div class="screen" id="screen-new-recipe">
+    <div class="nav-bar">
+      <button class="nav-back" onclick="navigate('screen-recipes')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 19.5L8.25 12l7.5-7.5"/></svg></button>
+      <div><div class="nav-title">Nueva Receta</div></div>
+      <button class="nav-action" onclick="saveRecipe()">Guardar</button>
+    </div>
+    <div class="scroll-area">
+      <div class="screen-content">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Datos de la receta</div></div>
+          <div class="form-group">
+            <label class="form-label">Nombre del producto *</label>
+            <input class="form-input" id="recipe-name-input" type="text" placeholder="ej: Mermelada de Fresa">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Emoji / Icono</label>
+            <input class="form-input" id="recipe-emoji-input" type="text" placeholder="🍓" maxlength="2" style="font-size:20px;text-align:center">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Instrucciones</label>
+            <textarea class="form-input" id="recipe-instructions-input" rows="4" placeholder="Pasos de preparación..."></textarea>
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label class="form-label">Notas</label>
+            <input class="form-input" id="recipe-notes-input" type="text" placeholder="Versión, observaciones...">
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Ingredientes</div>
+            <span class="badge badge-amber" id="recipe-ing-count">0</span>
+          </div>
+          <div id="recipe-ingredients-list"></div>
+          <button class="btn btn-secondary btn-sm" style="margin-top:4px;width:100%" onclick="openModal('modal-ingredient');window._ingTarget='recipe'">+ Agregar ingrediente</button>
+        </div>
+
+        <button class="btn btn-camera" onclick="openCamera('recipe')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169"/></svg>
+          Fotografiar receta existente (OCR)
+        </button>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SCREEN: CAMERA ===== -->
+  <div class="screen" id="screen-camera">
+    <div class="nav-bar" style="background:rgba(0,0,0,.85);border-color:rgba(255,255,255,.08)">
+      <button class="nav-back" onclick="stopCamera();navigateBack()" style="background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 19.5L8.25 12l7.5-7.5"/></svg></button>
+      <div><div class="nav-title">Escanear</div><div class="nav-sub" id="cam-mode-label" style="color:rgba(255,255,255,.4)">MODO: LOTE + VENCIMIENTO</div></div>
+    </div>
+    <div class="cam-mode-bar">
+      <div class="cam-mode active" id="cam-mode-ingredient" onclick="setCamMode('ingredient')">Ingrediente</div>
+      <div class="cam-mode" id="cam-mode-factura" onclick="setCamMode('factura')">Factura</div>
+      <div class="cam-mode" id="cam-mode-recipe" onclick="setCamMode('recipe')">Receta</div>
+    </div>
+    <div class="cam-viewfinder">
+      <div class="cam-grid"></div>
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div class="cam-frame">
+        <div class="cam-corner tl"></div>
+        <div class="cam-corner tr"></div>
+        <div class="cam-corner bl"></div>
+        <div class="cam-corner br"></div>
+        <div class="cam-scan-line"></div>
+        <div class="cam-hint">Apuntar al texto a escanear</div>
+      </div>
+    </div>
+    <div class="cam-controls">
+      <div class="cam-btn" onclick="toggleFlash()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/></svg></div>
+      <div class="cam-shutter" onclick="capturePhoto()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z"/><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z"/></svg></div>
+      <div class="cam-btn" onclick="openGallery()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/></svg></div>
+    </div>
+    <input type="file" id="gallery-input" accept="image/*" style="display:none" onchange="handleGalleryImage(event)">
+    <canvas id="capture-canvas" style="display:none"></canvas>
+  </div>
+
+  <!-- ===== SCREEN: BATCH DETAIL ===== -->
+  <div class="screen" id="screen-batch-detail">
+    <div class="nav-bar">
+      <button class="nav-back" onclick="navigate('screen-inventory')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15.75 19.5L8.25 12l7.5-7.5"/></svg></button>
+      <div><div class="nav-title" id="detail-title">Detalle</div><div class="nav-sub" id="detail-sub"></div></div>
+      <button class="nav-action" onclick="exportDetailPDF()">PDF</button>
+    </div>
+    <div class="scroll-area">
+      <div class="screen-content">
+        <div id="qr-detail-wrap" style="background:white;border-radius:var(--radius);padding:16px;display:flex;justify-content:center;margin-bottom:4px"></div>
+        <div class="card" id="detail-content"></div>
+        <div class="pb"></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end app -->
+
+<script>
+// =========================================================
+// CONFIG
+// =========================================================
+const GOOGLE_CLIENT_ID = '632071520829-l68cnmv2k4tvuujfi0ffjmb2eb090men.apps.googleusercontent.com';
+const SCOPES = 'https://www.googleapis.com/auth/drive.file';
+
+// =========================================================
+// STATE
+// =========================================================
+let state = {
+  batches: [],
+  recipes: [],
+  ingredients: [], // stock materia prima
+  facturas: [],
+  operators: ['María García', 'Carlos López', 'Ana Torres'],
+  driveConnected: false,
+  accessToken: null,
+  currentBatch: null, // batch being created
+  currentIngredients: [], // ingredients for current production
+  recipeIngredients: [], // ingredients for recipe being edited
+  cameraMode: 'ingredient',
+  prevScreen: 'screen-home',
+  videoStream: null
+};
+
+// =========================================================
+// INIT
+// =========================================================
+window.addEventListener('load', () => {
+  loadFromStorage();
+  updateStatusTime();
+  setInterval(updateStatusTime, 10000);
+  updateHomeDate();
+  updateProdDate();
+  setTimeout(() => {
+    document.getElementById('loading-overlay').classList.add('hidden');
+    // Check if first time
+    const visited = localStorage.getItem('bt_visited');
+    if (!visited) {
+      navigate('screen-auth');
+      localStorage.setItem('bt_visited', '1');
+    } else {
+      navigate('screen-home');
+    }
+  }, 1200);
+});
+
+// =========================================================
+// STORAGE
+// =========================================================
+function saveToStorage() {
+  localStorage.setItem('bt_state', JSON.stringify({
+    batches: state.batches,
+    recipes: state.recipes,
+    ingredients: state.ingredients,
+    facturas: state.facturas,
+    operators: state.operators
+  }));
+}
+function loadFromStorage() {
+  try {
+    const saved = localStorage.getItem('bt_state');
+    if (saved) {
+      const s = JSON.parse(saved);
+      state.batches = s.batches || [];
+      state.recipes = s.recipes || [];
+      state.ingredients = s.ingredients || [];
+      state.facturas = s.facturas || [];
+      state.operators = s.operators || state.operators;
+    }
+  } catch(e) { console.log('Storage load error', e); }
+  // Check Drive token
+  const token = sessionStorage.getItem('bt_token');
+  if (token) { state.accessToken = token; state.driveConnected = true; updateDriveStatus(); }
+}
+
+// =========================================================
+// NAVIGATION
+// =========================================================
+function navigate(screenId) {
+  state.prevScreen = document.querySelector('.screen.active')?.id || 'screen-home';
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const s = document.getElementById(screenId);
+  if (s) { s.classList.add('active'); s.scrollTop = 0; }
+  // Refresh data on relevant screens
+  if (screenId === 'screen-inventory') renderInventory();
+  if (screenId === 'screen-recipes') renderRecipes();
+}
+function navigateBack() { navigate(state.prevScreen || 'screen-home'); }
+
+// =========================================================
+// TIME / DATE
+// =========================================================
+function updateStatusTime() {
+  const now = new Date();
+  document.getElementById('status-time').textContent =
+    `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+}
+function getDayOfYear(date) {
+  const start = new Date(date.getFullYear(), 0, 0);
+  return Math.floor((date - start) / 86400000);
+}
+function formatDate(d) {
+  if (!d) return '—';
+  const date = new Date(d);
+  return `${String(date.getDate()).padStart(2,'0')}/${String(date.getMonth()+1).padStart(2,'0')}/${date.getFullYear()}`;
+}
+function updateHomeDate() {
+  const now = new Date();
+  const days = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  const d = document.getElementById('home-date');
+  const dy = document.getElementById('home-day');
+  if (d) d.textContent = `${days[now.getDay()]} ${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
+  if (dy) dy.innerHTML = `<span>${getDayOfYear(now)}</span>`;
+}
+function updateProdDate() {
+  const now = new Date();
+  const dateStr = now.toISOString().split('T')[0];
+  const prodDate = document.getElementById('prod-date');
+  if (prodDate) prodDate.value = dateStr;
+}
+
+// =========================================================
+// BATCH NUMBER
+// =========================================================
+function getBatchNumber(productName, date) {
+  const d = date ? new Date(date) : new Date();
+  const year = d.getFullYear();
+  const day = String(getDayOfYear(d)).padStart(3, '0');
+  const initials = (productName || '')
+    .split(' ')
+    .filter(w => w.length > 0)
+    .map(w => w[0].toUpperCase())
+    .join('')
+    .slice(0, 3) || 'XX';
+  return { number: `${year}${day}${initials}`, year, day, initials };
+}
+function updateBatchNumber() {
+  const name = document.getElementById('prod-name')?.value || '';
+  const date = document.getElementById('prod-date')?.value || '';
+  const { number, year, day, initials } = getBatchNumber(name, date);
+  const el = document.getElementById('prod-batch-number');
+  const parts = document.getElementById('prod-batch-parts');
+  if (el) el.textContent = number;
+  if (parts) parts.innerHTML = `
+    <span class="batch-part">${year} año</span>
+    <span class="batch-part">${day} día</span>
+    <span class="batch-part">${initials} iniciales</span>
+  `;
+}
+
+// =========================================================
+// INGREDIENTS (Production)
+// =========================================================
+window._ingTarget = 'production';
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function addIngredient() {
+  const name = document.getElementById('ing-name-input').value.trim();
+  const qty = document.getElementById('ing-qty-input').value;
+  const unit = document.getElementById('ing-unit-input').value;
+  const lot = document.getElementById('ing-lot-input').value.trim();
+  const supplier = document.getElementById('ing-supplier-input').value.trim();
+  const exp = document.getElementById('ing-exp-input').value;
+  if (!name) { toast('Ingresá el nombre del ingrediente'); return; }
+  const ing = { name, qty, unit, lot, supplier, exp, id: Date.now() };
+  if (window._ingTarget === 'recipe') {
+    state.recipeIngredients.push(ing);
+    renderRecipeIngredients();
+  } else {
+    state.currentIngredients.push(ing);
+    renderCurrentIngredients();
+    // Also add to stock
+    const existing = state.ingredients.find(i => i.name.toLowerCase() === name.toLowerCase() && i.lot === lot);
+    if (!existing && lot) {
+      state.ingredients.push({ ...ing, id: Date.now() + Math.random() });
+      saveToStorage();
+    }
+  }
+  // Clear
+  ['ing-name-input','ing-qty-input','ing-lot-input','ing-supplier-input','ing-exp-input'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  closeModal('modal-ingredient');
+  toast('✓ Ingrediente agregado');
+}
+function renderCurrentIngredients() {
+  const list = document.getElementById('ingredients-list');
+  const badge = document.getElementById('ing-count-badge');
+  if (badge) badge.textContent = state.currentIngredients.length;
+  if (!list) return;
+  if (state.currentIngredients.length === 0) {
+    list.innerHTML = '<p style="font-size:12px;color:var(--text-muted);text-align:center;padding:12px">Sin ingredientes agregados</p>';
+    return;
+  }
+  const colors = ['green','amber','blue'];
+  list.innerHTML = state.currentIngredients.map((ing, i) => `
+    <div class="ingredient-item">
+      <div class="ing-dot ${colors[i % 3]}"></div>
+      <div class="ing-info">
+        <div class="ing-name">${ing.name}</div>
+        <div class="ing-lot">${ing.lot || 'Sin lote'} · ${ing.supplier || '—'}</div>
+      </div>
+      <div class="ing-qty">${ing.qty} ${ing.unit}</div>
+      <button class="ing-remove" onclick="removeIngredient(${i})">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+function removeIngredient(i) {
+  state.currentIngredients.splice(i, 1);
+  renderCurrentIngredients();
+}
+function renderRecipeIngredients() {
+  const list = document.getElementById('recipe-ingredients-list');
+  const badge = document.getElementById('recipe-ing-count');
+  if (badge) badge.textContent = state.recipeIngredients.length;
+  if (!list) return;
+  if (state.recipeIngredients.length === 0) {
+    list.innerHTML = '<p style="font-size:12px;color:var(--text-muted);text-align:center;padding:8px">Sin ingredientes</p>';
+    return;
+  }
+  list.innerHTML = state.recipeIngredients.map((ing, i) => `
+    <div class="ingredient-item">
+      <div class="ing-dot green"></div>
+      <div class="ing-info">
+        <div class="ing-name">${ing.name}</div>
+        <div class="ing-lot">${ing.qty} ${ing.unit}</div>
+      </div>
+      <button class="ing-remove" onclick="removeRecipeIngredient(${i})">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+  `).join('');
+}
+function removeRecipeIngredient(i) {
+  state.recipeIngredients.splice(i, 1);
+  renderRecipeIngredients();
+}
+
+// =========================================================
+// GENERATE BATCH
+// =========================================================
+function generateBatch() {
+  const name = document.getElementById('prod-name').value.trim();
+  if (!name) { toast('Ingresá el nombre del producto'); return; }
+  const date = document.getElementById('prod-date').value;
+  const expiry = document.getElementById('prod-expiry').value;
+  const qty = document.getElementById('prod-qty').value;
+  const unit = document.getElementById('prod-unit').value;
+  const operator = document.getElementById('prod-operator').value.trim();
+  const notes = document.getElementById('prod-notes').value.trim();
+  const { number } = getBatchNumber(name, date);
+
+  state.currentBatch = {
+    id: Date.now(),
+    batchNumber: number,
+    name, date, expiry, qty, unit, operator, notes,
+    ingredients: [...state.currentIngredients],
+    createdAt: new Date().toISOString(),
+    driveUrl: null
+  };
+  state.batches.unshift(state.currentBatch);
+  saveToStorage();
+
+  // Render QR
+  navigate('screen-qr');
+  renderQRScreen();
+}
+function renderQRScreen() {
+  const b = state.currentBatch;
+  if (!b) return;
+  // QR
+  const wrap = document.getElementById('qrcode');
+  if (wrap) {
+    wrap.innerHTML = '';
+    const qrText = b.driveUrl || `batchtrack://lote/${b.batchNumber}`;
+    new QRCode(wrap, { text: qrText, width: 200, height: 200, colorDark:'#000000', colorLight:'#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  }
+  // Info table
+  const table = document.getElementById('qr-info-table');
+  if (table) {
+    const rows = [
+      ['N° Lote', b.batchNumber, 'green'],
+      ['Producto', b.name, ''],
+      ['Cantidad', `${b.qty} ${b.unit}`, ''],
+      ['Operador', b.operator || '—', ''],
+      ['Fecha prod.', formatDate(b.date), ''],
+      ['Vencimiento', formatDate(b.expiry), ''],
+      ['Ingredientes', b.ingredients.length + ' items', ''],
+      ['Drive', b.driveUrl ? '✓ Guardado' : 'Pendiente', b.driveUrl ? 'green' : '']
+    ];
+    table.innerHTML = rows.map(([k, v, cls]) => `
+      <div class="qr-row">
+        <span class="qr-key">${k}</span>
+        <span class="qr-val ${cls}">${v}</span>
+      </div>
+    `).join('');
+  }
+}
+
+// =========================================================
+// RECIPES
+// =========================================================
+function openNewRecipeModal() {
+  state.recipeIngredients = [];
+  renderRecipeIngredients();
+  document.getElementById('recipe-name-input').value = '';
+  document.getElementById('recipe-emoji-input').value = '';
+  document.getElementById('recipe-instructions-input').value = '';
+  document.getElementById('recipe-notes-input').value = '';
+  navigate('screen-new-recipe');
+}
+function saveRecipe() {
+  const name = document.getElementById('recipe-name-input').value.trim();
+  if (!name) { toast('Ingresá el nombre de la receta'); return; }
+  const recipe = {
+    id: Date.now(),
+    name,
+    emoji: document.getElementById('recipe-emoji-input').value || '🍽️',
+    instructions: document.getElementById('recipe-instructions-input').value,
+    notes: document.getElementById('recipe-notes-input').value,
+    ingredients: [...state.recipeIngredients],
+    createdAt: new Date().toISOString()
+  };
+  state.recipes.unshift(recipe);
+  saveToStorage();
+  toast('✓ Receta guardada');
+  navigate('screen-recipes');
+  renderRecipes();
+}
+function renderRecipes() {
+  const list = document.getElementById('recipes-list');
+  const empty = document.getElementById('recipes-empty');
+  const countLabel = document.getElementById('recipe-count-label');
+  if (countLabel) countLabel.textContent = `${state.recipes.length} RECETAS`;
+  if (!list) return;
+  if (state.recipes.length === 0) {
+    list.innerHTML = '';
+    if (empty) empty.style.display = '';
+    return;
+  }
+  if (empty) empty.style.display = 'none';
+  list.innerHTML = state.recipes.map(r => `
+    <div class="recipe-item" onclick="selectRecipeForProd(${r.id})">
+      <div class="recipe-emoji">${r.emoji}</div>
+      <div class="recipe-info">
+        <div class="recipe-name">${r.name}</div>
+        <div class="recipe-meta">${r.ingredients.length} ingredientes · ${formatDate(r.createdAt)}</div>
+      </div>
+      <div style="color:var(--text-muted)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg></div>
+    </div>
+  `).join('');
+}
+function filterRecipes() {
+  const q = document.getElementById('recipe-search').value.toLowerCase();
+  document.querySelectorAll('#recipes-list .recipe-item').forEach(el => {
+    el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+function openRecipeSelect() {
+  const list = document.getElementById('recipe-select-list');
+  if (state.recipes.length === 0) {
+    list.innerHTML = '<p style="font-size:12px;color:var(--text-muted);text-align:center;padding:16px">No hay recetas. Crea una primero.</p>';
+  } else {
+    list.innerHTML = state.recipes.map(r => `
+      <div class="recipe-item" onclick="loadRecipeIntoProduction(${r.id})">
+        <div class="recipe-emoji">${r.emoji}</div>
+        <div class="recipe-info">
+          <div class="recipe-name">${r.name}</div>
+          <div class="recipe-meta">${r.ingredients.length} ingredientes</div>
+        </div>
+      </div>
+    `).join('');
+  }
+  openModal('modal-recipe-select');
+}
+function loadRecipeIntoProduction(id) {
+  const r = state.recipes.find(r => r.id === id);
+  if (!r) return;
+  document.getElementById('prod-name').value = r.name;
+  state.currentIngredients = r.ingredients.map(i => ({...i}));
+  renderCurrentIngredients();
+  updateBatchNumber();
+  document.getElementById('selected-recipe-display').textContent = `${r.emoji} ${r.name}`;
+  document.getElementById('recipe-badge').textContent = '✓ Seleccionada';
+  document.getElementById('recipe-badge').className = 'badge badge-green';
+  closeModal('modal-recipe-select');
+  toast(`✓ Receta "${r.name}" cargada`);
+}
+function selectRecipeForProd(id) {
+  loadRecipeIntoProduction(id);
+  navigate('screen-production');
+}
+
+// =========================================================
+// INVENTORY
+// =========================================================
+function renderInventory() {
+  renderLotes();
+  renderMateriaPrima();
+  renderFacturas();
+}
+function renderLotes() {
+  const list = document.getElementById('lotes-list');
+  const empty = document.getElementById('lotes-empty');
+  if (!list) return;
+  const colors = [{bg:'rgba(63,185,80,.1)',color:'var(--accent-green)'},{bg:'rgba(88,166,255,.1)',color:'var(--accent-teal)'},{bg:'rgba(210,153,34,.1)',color:'var(--accent-amber)'}];
+  if (state.batches.length === 0) { list.innerHTML = ''; if(empty) empty.style.display = ''; return; }
+  if(empty) empty.style.display = 'none';
+  list.innerHTML = state.batches.map((b, i) => {
+    const c = colors[i % 3];
+    return `
+    <div class="list-item" onclick="showBatchDetail(${b.id})">
+      <div class="list-item-icon" style="background:${c.bg};color:${c.color}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5"/></svg>
+      </div>
+      <div class="list-item-info">
+        <div class="list-item-name">${b.name}</div>
+        <div class="list-item-sub" style="color:${c.color}">${b.batchNumber}</div>
+        <div class="list-item-meta">
+          <span class="meta-chip">${formatDate(b.date)}</span>
+          <span class="meta-chip">${b.qty} ${b.unit}</span>
+          ${b.operator ? `<span class="meta-chip">${b.operator}</span>` : ''}
+        </div>
+      </div>
+      <div class="list-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.25 4.5l7.5 7.5-7.5 7.5"/></svg></div>
+    </div>`;
+  }).join('');
+}
+function renderMateriaPrima() {
+  const list = document.getElementById('materia-list');
+  const empty = document.getElementById('materia-empty');
+  if (!list) return;
+  if (state.ingredients.length === 0) { list.innerHTML = ''; if(empty) empty.style.display = ''; return; }
+  if(empty) empty.style.display = 'none';
+  list.innerHTML = state.ingredients.map(ing => {
+    const today = new Date();
+    const exp = ing.exp ? new Date(ing.exp) : null;
+    const daysLeft = exp ? Math.floor((exp - today) / 86400000) : null;
+    let expClass = 'exp-ok', expText = ing.exp ? formatDate(ing.exp) : 'Sin vencimiento';
+    if (daysLeft !== null) {
+      if (daysLeft < 30) expClass = 'exp-danger';
+      else if (daysLeft < 90) expClass = 'exp-warn';
+    }
+    return `
+    <div class="stock-item">
+      <div class="stock-header">
+        <div class="stock-name">${ing.name}</div>
+        <span class="exp-badge ${expClass}">${expText}</span>
+      </div>
+      <div class="stock-stats">
+        <div><div class="stock-stat-label">Lote</div><div class="stock-stat-val">${ing.lot || '—'}</div></div>
+        <div><div class="stock-stat-label">Cantidad</div><div class="stock-stat-val">${ing.qty} ${ing.unit}</div></div>
+        <div><div class="stock-stat-label">Proveedor</div><div class="stock-stat-val">${(ing.supplier || '—').split(' ')[0]}</div></div>
+      </div>
+      <div class="stock-bar"><div class="stock-bar-fill" style="width:65%;background:${expClass === 'exp-ok' ? 'var(--accent-green)' : expClass === 'exp-warn' ? 'var(--accent-amber)' : 'var(--accent-red)'}"></div></div>
+    </div>`;
+  }).join('');
+}
+function renderFacturas() {
+  const list = document.getElementById('facturas-list');
+  const empty = document.getElementById('facturas-empty');
+  if (!list) return;
+  if (state.facturas.length === 0) { list.innerHTML = ''; if(empty) empty.style.display = ''; return; }
+  if(empty) empty.style.display = 'none';
+  list.innerHTML = state.facturas.map(f => `
+    <div class="list-item">
+      <div class="list-item-icon" style="background:rgba(88,166,255,.1);color:var(--accent-teal)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+      </div>
+      <div class="list-item-info">
+        <div class="list-item-name">${f.numero}</div>
+        <div class="list-item-sub" style="color:var(--accent-teal)">${f.empresa}</div>
+        <div class="list-item-meta">
+          <span class="meta-chip">${formatDate(f.fecha)}</span>
+          ${f.monto ? `<span class="meta-chip">$${f.monto}</span>` : ''}
+          ${f.lot ? `<span class="badge badge-green" style="font-size:9px">Lote vinculado</span>` : '<span class="badge badge-amber" style="font-size:9px">Sin vincular</span>'}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+function filterInventory() {
+  const q = document.getElementById('inv-search').value.toLowerCase();
+  document.querySelectorAll('#lotes-list .list-item, #materia-list .stock-item, #facturas-list .list-item').forEach(el => {
+    el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none';
+  });
+}
+function switchInvTab(name, btn) {
+  document.querySelectorAll('.inv-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+// =========================================================
+// FACTURAS
+// =========================================================
+function addFactura() {
+  const numero = document.getElementById('fac-num-input').value.trim();
+  const empresa = document.getElementById('fac-empresa-input').value.trim();
+  if (!numero || !empresa) { toast('Completá número y empresa'); return; }
+  const factura = {
+    id: Date.now(),
+    numero, empresa,
+    fecha: document.getElementById('fac-fecha-input').value,
+    monto: document.getElementById('fac-monto-input').value,
+    lot: document.getElementById('fac-lot-input').value.trim(),
+    vencimiento: document.getElementById('fac-venc-input').value
+  };
+  state.facturas.unshift(factura);
+  // Link lot to ingredients
+  if (factura.lot) {
+    const ing = state.ingredients.find(i => i.lot === factura.lot);
+    if (ing) { ing.facturaId = factura.id; ing.facturaNumero = factura.numero; }
+  }
+  saveToStorage();
+  ['fac-num-input','fac-empresa-input','fac-fecha-input','fac-monto-input','fac-lot-input','fac-venc-input'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+  closeModal('modal-factura');
+  toast('✓ Factura guardada');
+  renderFacturas();
+}
+
+// =========================================================
+// BATCH DETAIL
+// =========================================================
+function showBatchDetail(id) {
+  const b = state.batches.find(b => b.id === id);
+  if (!b) return;
+  state.currentBatch = b;
+  document.getElementById('detail-title').textContent = b.name;
+  document.getElementById('detail-sub').textContent = b.batchNumber;
+  // QR
+  const wrap = document.getElementById('qr-detail-wrap');
+  wrap.innerHTML = '<div id="qr-detail-code"></div>';
+  const qrText = b.driveUrl || `batchtrack://lote/${b.batchNumber}`;
+  new QRCode(document.getElementById('qr-detail-code'), { text: qrText, width: 160, height: 160, colorDark:'#000000', colorLight:'#ffffff' });
+  // Details
+  const rows = [
+    ['N° Lote', b.batchNumber],
+    ['Producto', b.name],
+    ['Fecha producción', formatDate(b.date)],
+    ['Fecha vencimiento', formatDate(b.expiry)],
+    ['Cantidad', `${b.qty} ${b.unit}`],
+    ['Operador', b.operator || '—'],
+    ['Notas', b.notes || '—'],
+    ['Guardado en Drive', b.driveUrl ? '✓ Sí' : 'No'],
+  ];
+  let html = `<div class="detail-section"><div class="detail-section-title">Datos del lote</div>`;
+  rows.forEach(([k, v]) => html += `<div class="detail-row"><span class="detail-key">${k}</span><span class="detail-val">${v}</span></div>`);
+  html += '</div>';
+  if (b.ingredients.length > 0) {
+    html += `<div class="detail-section"><div class="detail-section-title">Ingredientes utilizados</div>`;
+    b.ingredients.forEach(ing => {
+      html += `<div class="ingredient-item" style="margin-bottom:6px">
+        <div class="ing-dot green"></div>
+        <div class="ing-info">
+          <div class="ing-name">${ing.name}</div>
+          <div class="ing-lot">Lote: ${ing.lot || '—'} · ${ing.supplier || '—'}</div>
+        </div>
+        <div class="ing-qty">${ing.qty} ${ing.unit}</div>
+      </div>`;
+    });
+    html += '</div>';
+  }
+  document.getElementById('detail-content').innerHTML = html;
+  navigate('screen-batch-detail');
+}
+
+// =========================================================
+// CAMERA
+// =========================================================
+let currentCameraMode = 'ingredient';
+function openCamera(mode) {
+  currentCameraMode = mode || 'ingredient';
+  setCamMode(currentCameraMode);
+  navigate('screen-camera');
+  startCamera();
+}
+function setCamMode(mode) {
+  currentCameraMode = mode;
+  document.querySelectorAll('.cam-mode').forEach(m => m.classList.remove('active'));
+  const el = document.getElementById(`cam-mode-${mode}`);
+  if (el) el.classList.add('active');
+  const labels = { ingredient: 'MODO: LOTE + VENCIMIENTO', factura: 'MODO: FACTURA', recipe: 'MODO: RECETA' };
+  const lbl = document.getElementById('cam-mode-label');
+  if (lbl) lbl.textContent = labels[mode] || '';
+}
+async function startCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    state.videoStream = stream;
+    const video = document.getElementById('camera-video');
+    if (video) { video.srcObject = stream; }
+  } catch(e) {
+    toast('No se pudo acceder a la cámara. Usando galería.');
+  }
+}
+function stopCamera() {
+  if (state.videoStream) {
+    state.videoStream.getTracks().forEach(t => t.stop());
+    state.videoStream = null;
+  }
+}
+function capturePhoto() {
+  const video = document.getElementById('camera-video');
+  const canvas = document.getElementById('capture-canvas');
+  if (!video || !video.srcObject) {
+    // Simulate OCR if no camera
+    simulateScan();
+    return;
+  }
+  canvas.width = video.videoWidth || 640;
+  canvas.height = video.videoHeight || 480;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0);
+  processImageForOCR(canvas);
+}
+function processImageForOCR(canvas) {
+  toast('⏳ Procesando imagen...');
+  // Simulate OCR result based on mode
+  setTimeout(() => simulateScan(), 1500);
+}
+function simulateScan() {
+  stopCamera();
+  const results = {
+    ingredient: {
+      title: 'Ingrediente detectado',
+      fields: [
+        { label: 'Nombre', value: 'Fresas frescas', inputId: 'ing-name-input' },
+        { label: 'Lote proveedor', value: `2026${getDayOfYear(new Date()).toString().padStart(3,'0')}FF`, inputId: 'ing-lot-input' },
+        { label: 'Vencimiento', value: new Date(Date.now() + 90*86400000).toISOString().split('T')[0], inputId: 'ing-exp-input' },
+      ]
+    },
+    factura: {
+      title: 'Factura detectada',
+      fields: [
+        { label: 'N° Factura', value: `FAC-${new Date().getFullYear()}-${Math.floor(Math.random()*9000+1000)}`, inputId: 'fac-num-input' },
+        { label: 'Empresa', value: 'AgriSur S.A.', inputId: 'fac-empresa-input' },
+        { label: 'Lote', value: `2026${getDayOfYear(new Date()).toString().padStart(3,'0')}FF`, inputId: 'fac-lot-input' },
+        { label: 'Vencimiento', value: new Date(Date.now() + 90*86400000).toISOString().split('T')[0], inputId: 'fac-venc-input' },
+      ]
+    },
+    recipe: {
+      title: 'Receta detectada',
+      fields: [
+        { label: 'Nombre', value: 'Mermelada artesanal', inputId: 'recipe-name-input' },
+        { label: 'Emoji', value: '🍓', inputId: 'recipe-emoji-input' },
+      ]
+    }
+  };
+  const res = results[currentCameraMode] || results.ingredient;
+  const content = document.getElementById('scan-result-content');
+  content.innerHTML = res.fields.map(f => `
+    <div class="detail-row">
+      <span class="detail-key">${f.label}</span>
+      <span class="detail-val green">${f.value}</span>
+    </div>
+  `).join('');
+  document.getElementById('scan-apply-btn').onclick = () => {
+    res.fields.forEach(f => {
+      const el = document.getElementById(f.inputId);
+      if (el) el.value = f.value;
+    });
+    closeModal('modal-scan-result');
+    if (currentCameraMode === 'ingredient') {
+      openModal('modal-ingredient');
+      navigateBack();
+    } else if (currentCameraMode === 'factura') {
+      openModal('modal-factura');
+      navigate('screen-inventory');
+    } else if (currentCameraMode === 'recipe') {
+      navigate('screen-new-recipe');
+    }
+    toast('✓ Datos aplicados automáticamente');
+  };
+  openModal('modal-scan-result');
+}
+function openGallery() { document.getElementById('gallery-input').click(); }
+function handleGalleryImage(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  toast('⏳ Analizando imagen...');
+  setTimeout(() => simulateScan(), 1500);
+}
+function toggleFlash() { toast('Flash alternado'); }
+
+// =========================================================
+// PDF EXPORT
+// =========================================================
+function exportPDF() {
+  const b = state.currentBatch;
+  if (!b) return;
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    doc.setFillColor(8, 12, 16);
+    doc.rect(0, 0, 210, 297, 'F');
+    doc.setTextColor(230, 237, 243);
+    doc.setFontSize(24);
+    doc.setFont('helvetica', 'bold');
+    doc.text('BatchTrack', 20, 25);
+    doc.setFontSize(10);
+    doc.setTextColor(63, 185, 80);
+    doc.text('TRAZABILIDAD ALIMENTARIA', 20, 32);
+    doc.setDrawColor(33, 38, 45);
+    doc.line(20, 36, 190, 36);
+    doc.setFontSize(18);
+    doc.setTextColor(63, 185, 80);
+    doc.text(b.batchNumber, 20, 48);
+    doc.setFontSize(14);
+    doc.setTextColor(230, 237, 243);
+    doc.text(b.name, 20, 57);
+    const fields = [
+      ['Fecha de producción', formatDate(b.date)],
+      ['Fecha de vencimiento', formatDate(b.expiry)],
+      ['Cantidad producida', `${b.qty} ${b.unit}`],
+      ['Operador', b.operator || '—'],
+    ];
+    let y = 72;
+    doc.setFontSize(9);
+    fields.forEach(([k, v]) => {
+      doc.setTextColor(139, 148, 158);
+      doc.text(k, 20, y);
+      doc.setTextColor(230, 237, 243);
+      doc.text(v, 100, y);
+      y += 8;
+    });
+    if (b.notes) {
+      y += 4;
+      doc.setTextColor(139, 148, 158);
+      doc.text('Notas:', 20, y);
+      y += 6;
+      doc.setTextColor(230, 237, 243);
+      const noteLines = doc.splitTextToSize(b.notes, 160);
+      doc.text(noteLines, 20, y);
+      y += noteLines.length * 5;
+    }
+    if (b.ingredients.length > 0) {
+      y += 8;
+      doc.setDrawColor(33, 38, 45);
+      doc.line(20, y, 190, y);
+      y += 8;
+      doc.setFontSize(10);
+      doc.setTextColor(63, 185, 80);
+      doc.text('INGREDIENTES UTILIZADOS', 20, y);
+      y += 8;
+      b.ingredients.forEach(ing => {
+        doc.setFontSize(9);
+        doc.setTextColor(230, 237, 243);
+        doc.text(`• ${ing.name}`, 20, y);
+        doc.setTextColor(139, 148, 158);
+        doc.text(`${ing.qty} ${ing.unit}`, 100, y);
+        doc.setTextColor(63, 185, 80);
+        doc.text(`Lote: ${ing.lot || '—'}`, 130, y);
+        y += 6;
+        if (ing.supplier) {
+          doc.setTextColor(72, 79, 88);
+          doc.setFontSize(8);
+          doc.text(`   Proveedor: ${ing.supplier}`, 20, y);
+          y += 5;
+        }
+      });
+    }
+    doc.save(`${b.batchNumber}.pdf`);
+    toast('✓ PDF descargado');
+  } catch(e) {
+    toast('Error generando PDF');
+    console.error(e);
+  }
+}
+function exportDetailPDF() { exportPDF(); }
+
+// =========================================================
+// SHARE
+// =========================================================
+function shareQR() {
+  const b = state.currentBatch;
+  if (!b) return;
+  const text = `BatchTrack — Lote: ${b.batchNumber}\nProducto: ${b.name}\nFecha: ${formatDate(b.date)}\nVencimiento: ${formatDate(b.expiry)}\nCantidad: ${b.qty} ${b.unit}\nOperador: ${b.operator || '—'}`;
+  if (navigator.share) {
+    navigator.share({ title: `Lote ${b.batchNumber}`, text }).catch(() => {});
+  } else {
+    navigator.clipboard.writeText(text).then(() => toast('✓ Copiado al portapapeles'));
+  }
+}
+
+// =========================================================
+// GOOGLE DRIVE
+// =========================================================
+function signInWithGoogle() {
+  const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${GOOGLE_CLIENT_ID}&redirect_uri=${encodeURIComponent(window.location.href)}&response_type=token&scope=${encodeURIComponent(SCOPES)}&prompt=consent`;
+  window.location.href = url;
+}
+function skipAuth() {
+  localStorage.setItem('bt_skip_auth', '1');
+  navigate('screen-home');
+}
+function checkOAuthCallback() {
+  const hash = window.location.hash;
+  if (hash && hash.includes('access_token')) {
+    const params = new URLSearchParams(hash.replace('#', ''));
+    const token = params.get('access_token');
+    if (token) {
+      state.accessToken = token;
+      state.driveConnected = true;
+      sessionStorage.setItem('bt_token', token);
+      window.location.hash = '';
+      updateDriveStatus();
+      toast('✓ Google Drive conectado');
+      navigate('screen-home');
+    }
+  }
+}
+function updateDriveStatus() {
+  const el = document.getElementById('drive-status');
+  const lbl = document.getElementById('drive-label');
+  if (state.driveConnected) {
+    el.className = 'connected';
+    if(lbl) lbl.textContent = 'Drive ✓';
+  } else {
+    el.className = 'disconnected';
+    if(lbl) lbl.textContent = 'Sin Drive';
+  }
+}
+async function saveBatchToDrive() {
+  if (!state.driveConnected || !state.accessToken) {
+    toast('Conectá Google Drive primero');
+    navigate('screen-auth');
+    return;
+  }
+  const b = state.currentBatch;
+  if (!b) return;
+  toast('⏳ Guardando en Drive...');
+  try {
+    // Create folder structure: BatchTrack/Producciones/AÑO/
+    const folderId = await getOrCreateDriveFolder();
+    // Create the batch metadata as JSON
+    const content = JSON.stringify({
+      lote: b.batchNumber, producto: b.name,
+      fecha_produccion: b.date, fecha_vencimiento: b.expiry,
+      cantidad: `${b.qty} ${b.unit}`, operador: b.operator,
+      notas: b.notes, ingredientes: b.ingredients
+    }, null, 2);
+    const blob = new Blob([content], { type: 'application/json' });
+    const metadata = { name: `${b.batchNumber}.json`, parents: [folderId], mimeType: 'application/json' };
+    const formData = new FormData();
+    formData.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+    formData.append('file', blob);
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.accessToken}` },
+      body: formData
+    });
+    const data = await res.json();
+    if (data.id) {
+      b.driveUrl = data.webViewLink;
+      // Update QR with real URL
+      const wrap = document.getElementById('qrcode');
+      if (wrap) { wrap.innerHTML = ''; new QRCode(wrap, { text: data.webViewLink, width: 200, height: 200, colorDark:'#000000', colorLight:'#ffffff' }); }
+      document.getElementById('qr-drive-status').textContent = '✓ Guardado en Google Drive';
+      saveToStorage();
+      renderQRScreen();
+      toast('✓ Lote guardado en Google Drive');
+    } else { throw new Error(data.error?.message || 'Error desconocido'); }
+  } catch(e) {
+    console.error(e);
+    toast('Error al guardar en Drive: ' + e.message);
+  }
+}
+async function getOrCreateDriveFolder() {
+  const year = new Date().getFullYear();
+  // Find or create BatchTrack folder
+  const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='BatchTrack' and mimeType='application/vnd.google-apps.folder' and trashed=false&fields=files(id)`, {
+    headers: { Authorization: `Bearer ${state.accessToken}` }
+  });
+  const searchData = await searchRes.json();
+  let rootId;
+  if (searchData.files && searchData.files.length > 0) {
+    rootId = searchData.files[0].id;
+  } else {
+    const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'BatchTrack', mimeType: 'application/vnd.google-apps.folder' })
+    });
+    const createData = await createRes.json();
+    rootId = createData.id;
+  }
+  // Create Producciones/YEAR subfolder
+  const subRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=name='Producciones ${year}' and '${rootId}' in parents and trashed=false&fields=files(id)`, {
+    headers: { Authorization: `Bearer ${state.accessToken}` }
+  });
+  const subData = await subRes.json();
+  if (subData.files && subData.files.length > 0) return subData.files[0].id;
+  const subCreate = await fetch('https://www.googleapis.com/drive/v3/files', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: `Producciones ${year}`, mimeType: 'application/vnd.google-apps.folder', parents: [rootId] })
+  });
+  const subCreateData = await subCreate.json();
+  return subCreateData.id;
+}
+
+// =========================================================
+// TOAST
+// =========================================================
+function toast(msg, duration = 2500) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), duration);
+}
+
+// =========================================================
+// INIT ON LOAD
+// =========================================================
+checkOAuthCallback();
+updateBatchNumber();
+window._ingTarget = 'production';
+</script>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js").then(()=>console.log("SW registered")).catch(e=>console.log("SW error",e));}</script>
+</body>
+</html>
